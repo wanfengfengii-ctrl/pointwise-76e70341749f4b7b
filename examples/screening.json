@@ -1,0 +1,21 @@
+{
+  "film": {
+    "show_id": "riverside",
+    "edition_id": "riverside-cut",
+    "total_beats": 16,
+    "dialogue": [[0, 8], [10, 16]]
+  },
+  "script": {
+    "segment_id": "lantern",
+    "revision_id": "r1",
+    "text": "一盏纸灯映在河面上。",
+    "duration": 2
+  },
+  "proof": {
+    "proof_id": "opening",
+    "show_id": "riverside",
+    "segment_id": "lantern",
+    "revision_id": "r1",
+    "candidates": [{"a": 2, "b": 0}, {"a": 1, "b": 4}]
+  }
+}
