@@ -32,8 +32,11 @@ def marker(marker_id, local_beat, film_beat, **changes):
 
 
 class LivePair:
-    def __init__(self, *, seed=True):
+    def __init__(self, *, seed=True, clock=None, policy=None, hold_budget=None):
         self.has_seed = seed
+        self.clock = clock
+        self.policy = policy
+        self.hold_budget = hold_budget
         self.desk_context = None
         self.seat_context = None
         self.seat_port = 0
@@ -55,6 +58,11 @@ class LivePair:
         return self
 
     def __exit__(self, exc_type, exc_value, traceback):
+        drop = getattr(self, '_drop_context', None)
+        if drop is not None:
+            drop.__exit__(None, None, None)
+            self._drop_context = None
+            self.seat_context = None
         try:
             self.stop_desk()
         finally:
@@ -64,7 +72,10 @@ class LivePair:
                 self.directory.cleanup()
 
     def start_desk(self):
-        self.desk_app = ProofDesk(self.desk_path, self.seat_url)
+        self.desk_app = ProofDesk(
+            self.desk_path, self.seat_url, clock=self.clock, policy=self.policy,
+            hold_budget=self.hold_budget,
+        )
         context = running_server(self.desk_app, self.desk_port)
         self.desk_url = context.__enter__()
         self.desk_context = context
@@ -76,7 +87,8 @@ class LivePair:
             self.desk_context = None
 
     def start_seat(self):
-        context = running_server(SeatService(self.seat_path, SHOW, EDITION), self.seat_port)
+        self.seat_app = SeatService(self.seat_path, SHOW, EDITION, clock=self.clock)
+        context = running_server(self.seat_app, self.seat_port)
         self.seat_url = context.__enter__()
         self.seat_context = context
         self.seat_port = int(self.seat_url.rsplit(':', 1)[1])
@@ -104,6 +116,36 @@ class LivePair:
 
     def close_book(self, book_id):
         return self.desk('close_show', {'show_id': SHOW, 'book_id': book_id})
+
+    def open_hold(self, hold_id='lantern-hold', film_beat=9, segment_id='lantern', revision_id='r4', **changes):
+        return self.desk('hold/open', {
+            'show_id': SHOW, 'hold_id': hold_id, 'film_beat': film_beat,
+            'segment_id': segment_id, 'revision_id': revision_id, **changes,
+        })
+
+    def seat_hold(self, hold, action):
+        return self.seat('hold/seat', {'hold': hold, 'action': action})
+
+    def resume_hold(self, hold_id='lantern-hold', receipt=None, **changes):
+        body = {'show_id': SHOW, 'hold_id': hold_id, **changes}
+        if receipt is not None:
+            body['receipt'] = receipt
+        return self.desk('hold/resume', body)
+
+    def drop_first_seat_reply(self, path='/hold/seat'):
+        """Rehost the seat behind a link that drops the first successful reply."""
+        from hold_lab import running_link
+
+        self.stop_seat()
+        self.seat_app = SeatService(self.seat_path, SHOW, EDITION, clock=self.clock)
+        self._drop_context = running_link(self.seat_app, drop_path=path)
+        self.seat_url, self.drop_lost = self._drop_context.__enter__()
+        self.seat_port = int(self.seat_url.rsplit(':', 1)[1])
+
+    def close_drop_link(self):
+        self._drop_context.__exit__(None, None, None)
+        self._drop_context = None
+        self.start_seat()
 
 
 class ShowTest(TestCase):

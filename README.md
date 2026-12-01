@@ -9,9 +9,10 @@
 ```sh
 python3 -B check_project.py
 python3 -B -m proof.demo
+python3 -B -m proof.hold_demo
 ```
 
-演示在临时目录建立两个库，在环回 HTTP 上完成领单、补证起播和场末核回。手动值班可依次使用以下命令，两个 `serve` 命令各占一个终端。
+演示在临时目录建立两个库，在环回 HTTP 上完成领单、补证起播和场末核回。`proof.hold_demo` 另按 `HOLD.md` 演练按截止和凭终态两种停片续片口径。手动值班可依次使用以下命令，两个 `serve` 命令各占一个终端。
 
 ```sh
 python3 -B -m proof.desk seed --db proof.sqlite3
@@ -56,5 +57,10 @@ python3 -B -m proof.desk serve --db proof.sqlite3 --seat-url http://127.0.0.1:87
 | `/close_show` | 准备端 | `show_id`, `book_id` | 固定场末册 |
 | `/get_close` | 准备端 | `book_id` | 原样领取场末册 |
 | `/show_snapshot` | 播放席 | `show_id` | 同一读事务内的来件、实播及未播裁决，供交班核回 |
+| `/hold/open` | 准备端 | `show_id`, `hold_id`, `film_beat`, `segment_id`, `revision_id` | 实停单 |
+| `/hold/seat` | 播放席 | `hold`（完整实停单）, `action`（`play`/`read`/`decline`） | 首播、弃播或当前状态 |
+| `/hold/resume` | 准备端 | `show_id`, `hold_id`, 可选 `receipt` | 等待或续片执 |
+
+停片口述的入口、两种续片口径与演练见 `HOLD.md`；普通场和旧册接口不变。`serve` 可用 `--hold-policy deadline|terminal`（或 `HOLD_POLICY`）与 `--hold-budget`（或 `HOLD_BUDGET`，默认 8 拍）选择续片口径和停片预算。演练可运行 `python3 -B -m proof.hold_demo`。
 
 固定样例全片 16 拍，许可空档 `[8,10)`。原单 `opening` 的本地拍长为 2，候选是 `T=2t` 和 `T=t+4`。在本地第 4 拍两者都从影片第 8 拍开始，前者的末拍为 12，因此初次需要等待。正式收到本地第 1 拍对应影片第 5 拍后，只剩第二条关系，整段 `[8,10)` 可以实播。

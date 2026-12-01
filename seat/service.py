@@ -1,11 +1,12 @@
 import argparse
 
+from holds import config as hold_config
 from screening_runtime import ApiError, Database, fields, identifier, missing, serve
-from seat import intake, ledger, markers, receipts
+from seat import holds, intake, ledger, markers, receipts
 from seat.playback import play
 
 
-SCHEMA = intake.SCHEMA + markers.SCHEMA + receipts.SCHEMA + ledger.SCHEMA
+SCHEMA = intake.SCHEMA + markers.SCHEMA + receipts.SCHEMA + ledger.SCHEMA + holds.SCHEMA
 
 
 def _snapshot(connection, body):
@@ -22,12 +23,17 @@ class SeatService:
         '/show_snapshot': (_snapshot, False),
     }
 
-    def __init__(self, db_path, show_id, edition_id):
+    def __init__(self, db_path, show_id, edition_id, *, clock=None):
         self.database = Database(db_path, SCHEMA)
+        self.clock = hold_config.resolve_clock(clock)
         with self.database.transaction(write=True) as connection:
             intake.bind_seat_scope(connection, show_id, edition_id)
 
     def handle_request(self, path, body):
+        if path == '/hold/seat':
+            live_beat = hold_config.read_beat(self.clock)
+            with self.database.transaction(write=True) as connection:
+                return holds.handle_hold(connection, live_beat=live_beat, data=body)
         route = self._routes.get(path)
         if route is None:
             raise missing('route')
